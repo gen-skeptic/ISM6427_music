@@ -15,6 +15,10 @@ export const json = (body, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
+const TIMEOUT_MS = 20_000;
+// Failures that happen before a request is sent, so repeating it can't run it twice.
+const NOT_SENT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
 export async function suno(path, { method = "GET", body } = {}) {
   const key = (process.env.SUNO_API || process.env.SUNO_API_KEY || "").trim();
   if (!key) {
@@ -31,6 +35,7 @@ export async function suno(path, { method = "GET", body } = {}) {
           Accept: "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       const text = await res.text();
       let data;
@@ -39,7 +44,10 @@ export async function suno(path, { method = "GET", body } = {}) {
       const ok = res.ok && (data.code === undefined || data.code === 200);
       return { ok, status: ok ? 200 : (data.code && data.code !== 200 ? 502 : res.status), data };
     } catch (err) {
-      lastErr = err; // network failure: try the next host
+      lastErr = err;
+      // Try the next host. A generation that may have reached SunoAPI isn't
+      // repeated: it would spend the credits twice.
+      if (method !== "GET" && !NOT_SENT.has(err?.cause?.code)) break;
     }
   }
   return { ok: false, status: 502, data: { code: 502, msg: `Could not reach SunoAPI: ${lastErr?.message || "network error"}` } };
