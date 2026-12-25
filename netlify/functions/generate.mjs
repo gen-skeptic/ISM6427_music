@@ -8,11 +8,21 @@ const clampNum = (v, min, max) => {
 };
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 
+// Each generation spends SunoAPI credits, so only this site's own pages may ask.
+// Browsers always send Origin with a cross-site POST and pages can't fake it. A
+// script can, which is what the rate limit below is for.
+export const isOwnPage = (req) => {
+  const origin = req.headers.get("origin");
+  return Boolean(origin) && URL.canParse(origin) && new URL(origin).host === new URL(req.url).host;
+};
+
 export default async (req) => {
   if (req.method !== "POST") return json({ msg: "Method not allowed" }, 405);
+  if (!isOwnPage(req)) return json({ msg: "Generate songs from the app itself." }, 403);
 
   let input;
   try { input = await req.json(); } catch { return json({ msg: "Invalid JSON body" }, 400); }
+  if (!input || typeof input !== "object") return json({ msg: "Invalid JSON body" }, 400);
 
   const customMode = Boolean(input.customMode);
   const instrumental = Boolean(input.instrumental);
@@ -67,4 +77,7 @@ export default async (req) => {
   return json({ taskId });
 };
 
-export const config = { path: "/api/generate" };
+export const config = {
+  path: "/api/generate",
+  rateLimit: { windowLimit: 5, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};

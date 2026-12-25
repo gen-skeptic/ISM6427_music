@@ -5,7 +5,8 @@
   "type": "module",
   "description": "AI music generator powered by SunoAPI.org, deployed on Netlify",
   "scripts": {
-    "dev": "netlify dev"
+    "dev": "netlify dev",
+    "test": "node --test tests/*.test.mjs"
   },
   "engines": {
     "node": ">=18"
